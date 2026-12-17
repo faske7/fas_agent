@@ -6,6 +6,18 @@ import os
 import httpx
 
 
+STATUS_MESSAGES = {
+    "denied": "Запрос не поддерживается или не разрешён.",
+    "failed": "Не удалось обработать запрос.",
+    "limit_reached": "Не успел обработать запрос. Попробуй ещё раз.",
+    "provider_busy": "BitNet ограничил число запросов. Попробуй позже.",
+    "provider_config": "Нет доступа к BitNet. Проверь настройки подключения.",
+    "provider_invalid_response": "BitNet вернул ответ в неверном формате. Попробуй переформулировать вопрос.",
+    "provider_timeout": "BitNet не ответил вовремя. Попробуй позже.",
+    "provider_unavailable": "BitNet сейчас недоступен. Попробуй позже.",
+}
+
+
 def incoming(update, owner):
     msg = update.get("message", {})
     chat = msg.get("chat", {})
@@ -22,7 +34,7 @@ async def reply(engine, owner, text):
     result = await engine.run(f"tg:{owner}", text)
     if "command" in result:
         return f"Сохранить заметку? {json.dumps(result['preview'], ensure_ascii=False)}\n" + result["command"]
-    answer = result.get("answer", result["status"])
+    answer = result.get("answer", STATUS_MESSAGES.get(result["status"], result["status"]))
     if isinstance(answer, dict) and answer.get("demo"):
         return f"Демо · свободно {answer['free_ram_gb']:g} ГБ"
     if isinstance(answer, str):
