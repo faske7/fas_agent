@@ -10,9 +10,10 @@ import httpx
 
 def main():
     key = secrets.token_urlsafe(40)
-    env = dict(os.environ, OFA_API_KEY=key, OFA_GRADIO="1", PORT="17860",
+    env = dict(os.environ, OFA_API_KEY=key, SPACE_ID="test/ofa", PORT="17860",
+               GRADIO_SERVER_PORT="17860", GRADIO_SSR_MODE="true",
                GRADIO_ANALYTICS_ENABLED="False")
-    for name in ("SPACE_ID", "TG_BOT_TOKEN", "BITNET_URL", "BITNET_TOKEN"):
+    for name in ("TG_BOT_TOKEN", "BITNET_URL", "BITNET_TOKEN"):
         env.pop(name, None)
     with subprocess.Popen([sys.executable, "app.py"], env=env) as proc:
         try:
