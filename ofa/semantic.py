@@ -1,6 +1,7 @@
 """Semantic ranking only resolves ambiguous graph lookups. It never calls tools."""
 import asyncio
 import math
+from contextvars import copy_context
 from concurrent.futures import ThreadPoolExecutor
 
 from .graph import expand, lookup
@@ -33,7 +34,9 @@ class Router:
         try:
             # A timed-out GPU allocation can still be running. Keep one slot
             # until it actually completes, with no queue of private prompts.
-            self.pending = self.pool.submit(self.score, text, [DESCRIPTIONS[k] for k in skills])
+            self.pending = self.pool.submit(
+                copy_context().run, self.score, text, [DESCRIPTIONS[k] for k in skills]
+            )
             scores = await asyncio.wait_for(asyncio.wrap_future(self.pending), self.timeout)
             if len(scores) != len(skills) or not all(math.isfinite(s) and -1.001 <= s <= 1.001
                                                      for s in scores):
