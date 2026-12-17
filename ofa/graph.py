@@ -3,6 +3,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -37,11 +38,20 @@ def compile_graph(data):
         a, b = nodes.get(edge["source"]), nodes.get(edge["target"])
         if a and b and b in DEPS.get(a, []):
             edges.add((a, b))
-    return {"version": version(), "tools": sorted(set(nodes.values()) | {"save_note"}),
+    return {"skills": {k: list(names) for k, (_, names) in SKILLS.items()},
+            "version": version(), "tools": sorted(set(nodes.values()) | {"save_note"}),
             "edges": sorted(edges)}
 
 
-def route(text):
+def expand(graph, keys):
+    selected = {name for key in keys for name in graph["skills"][key]}
+    for source, target in graph["edges"]:
+        if source in selected:
+            selected.add(target)
+    return sorted(selected)
+
+
+def lookup(text):
     try:
         data = json.loads(INDEX.read_text())
         if data["version"] != version() or data["tools"] != sorted(REGISTRY):
@@ -53,15 +63,21 @@ def route(text):
             deps.setdefault(a, set()).add(b)
         if deps != {k: set(v) for k, v in DEPS.items()}:
             raise ValueError()
-        selected = {name for words, names in SKILLS.values()
-                    if any(word in text.casefold() for word in words) for name in names}
-        for name in list(selected):
-            selected.update(deps.get(name, []))
-        if selected:
-            return sorted(selected), "graph"
+        if data["skills"] != {k: names for k, (_, names) in SKILLS.items()}:
+            raise ValueError()
+        lowered = text.casefold()
+        keys = [key for key, (words, _) in SKILLS.items()
+                if any((re.search(r"\bram\b", lowered) if word == "ram" else word in lowered)
+                       for word in words)]
+        if keys:
+            return expand(data, keys), "graph", data
+        return sorted(REGISTRY)[:8], "registry", data
     except (OSError, ValueError, TypeError, KeyError):
-        pass
-    return sorted(REGISTRY)[:8], "registry"
+        return sorted(REGISTRY)[:8], "registry", None
+
+
+def route(text):
+    return lookup(text)[:2]
 
 
 def build(path=None):

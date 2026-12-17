@@ -21,7 +21,7 @@ async def lifespan(app):
     if len(key) < 32 or not key.isascii():
         raise RuntimeError("Set OFA_API_KEY to a random ASCII secret of 32+ characters")
     app.state.key = key
-    app.state.engine = Engine()
+    app.state.engine = Engine(router=getattr(app.state, "router", None))
     app.state.ready = asyncio.Event()
     task = None
     if os.getenv("TG_BOT_TOKEN"):
@@ -42,7 +42,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.get("/health")
 async def health():
-    return {"ok": True, "telegram_ready": app.state.ready.is_set(),
+    return {"ok": True, "semantic_configured": bool(app.state.engine.router.score), "telegram_ready": app.state.ready.is_set(),
             "provider_configured": bool(os.getenv("BITNET_URL"))}
 
 
