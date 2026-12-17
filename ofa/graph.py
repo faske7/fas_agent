@@ -51,6 +51,19 @@ def expand(graph, keys):
     return sorted(selected)
 
 
+def _keyword_skills(text):
+    lowered = text.casefold()
+    return [key for key, (words, _) in SKILLS.items()
+            if any((re.search(r"\bram\b", lowered) if word == "ram" else word in lowered)
+                   for word in words)]
+
+
+def keyword_tools(text):
+    keys = _keyword_skills(text)
+    names = {name for key in keys for name in SKILLS[key][1]}
+    return sorted(names | {dep for name in names for dep in DEPS.get(name, [])})
+
+
 def lookup(text):
     try:
         data = json.loads(INDEX.read_text())
@@ -65,10 +78,7 @@ def lookup(text):
             raise ValueError()
         if data["skills"] != {k: names for k, (_, names) in SKILLS.items()}:
             raise ValueError()
-        lowered = text.casefold()
-        keys = [key for key, (words, _) in SKILLS.items()
-                if any((re.search(r"\bram\b", lowered) if word == "ram" else word in lowered)
-                       for word in words)]
+        keys = _keyword_skills(text)
         if keys:
             return expand(data, keys), "graph", data
         return sorted(REGISTRY)[:8], "registry", data
