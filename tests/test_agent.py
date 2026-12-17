@@ -43,7 +43,9 @@ class Tests(unittest.IsolatedAsyncioTestCase):
     async def test_limit(self):
         async def slow(*args):
             await asyncio.sleep(1)
-        self.assertEqual((await Engine(slow, .01).run("a", "q"))["status"], "limit_reached")
+        engine = Engine(slow, .01, chat_provider=slow)
+        for question in ("q", "weather"):
+            self.assertEqual((await engine.run("a", question))["status"], "limit_reached")
 
     async def test_telegram(self):
         msg = {"message": {"from": {"id": 7}, "chat": {"type": "private", "id": 7},

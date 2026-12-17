@@ -23,7 +23,8 @@ class BitNetTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(envelope=envelope), self.assertRaises(ValueError):
                 _parse_completion(json.dumps(envelope))
 
-    async def ask(self, *, content=None, status=200, stream_error=False, timeout=False):
+    async def ask(self, *, content=None, status=200, stream_error=False, timeout=False,
+                  question="Скажи привет", structured=False):
         def handle(request):
             if timeout:
                 raise httpx.ReadTimeout("sensitive upstream detail", request=request)
@@ -31,6 +32,11 @@ class BitNetTests(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(status, text="sensitive upstream detail")
             if request.method == "POST":
                 self.assertEqual(request.url.path, "/gradio_api/call/predict")
+                prompt = json.loads(request.content)["data"][0]
+                self.assertEqual("Return one JSON object" in prompt, structured)
+                self.assertIn(question.rstrip(".!?"), prompt)
+                if not structured and question == "Скажи привет":
+                    self.assertEqual(prompt, "Скажи привет. Ответь по-русски одним коротким предложением.")
                 return httpx.Response(200, json={"event_id": "abc"})
             self.assertEqual(request.url.path, "/gradio_api/call/predict/abc")
             if stream_error:
@@ -40,15 +46,37 @@ class BitNetTests(unittest.IsolatedAsyncioTestCase):
         client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
         with patch.dict(os.environ, {"BITNET_URL": "https://demo.hf.space"}, clear=True), patch(
                 "ofa.provider.httpx.AsyncClient", return_value=client):
-            return await reply(Engine(), 7, "Скажи привет")
+            return await reply(Engine(), 7, question)
 
     async def test_fenced_response_to_telegram(self):
         fence = chr(96) * 3
-        self.assertEqual(await self.ask(content=fence + 'json\n{"answer":"Привет!"}\n' + fence),
-                         "Модель · Привет!")
+        self.assertEqual(await self.ask(content=fence + 'json\n{"answer":"Уточни город"}\n' + fence,
+                                        question="Какая погода?", structured=True),
+                         "Модель · Уточни город")
+
+    async def test_plain_answer_to_telegram(self):
+        self.assertEqual(await self.ask(content="Привет! Как я могу помочь?"),
+                         "Модель · Привет! Как я могу помочь?")
+        self.assertEqual(await self.ask(content="Bangkok.", question="Name Thailand's capital."),
+                         "Модель · Bangkok.")
+
+    async def test_chat_text_cannot_trigger_tool(self):
+        tool = AsyncMock()
+        selector = AsyncMock(return_value=(["calculator"], "semantic"))
+        router = type("RouterStub", (), {"select": selector})()
+        result = await Engine(tool, router=router, chat_provider=AsyncMock(
+            return_value='{"tool":"calculator","arguments":{"a":1,"b":2,"operation":"add"}}'
+        )).run("owner", "Скажи привет!")
+        self.assertEqual(result["source"], "model")
+        selector.assert_not_awaited()
+        tool.assert_not_awaited()
+
+    async def test_tool_request_still_rejects_plain_output(self):
+        message = await self.ask(content="not JSON", question="Какая погода?", structured=True)
+        self.assertIn("неверном формате", message)
 
     async def test_explanations_instead_of_failed(self):
-        for kwargs, expected in [({"content": "not JSON"}, "неверном формате"),
+        for kwargs, expected in [({"content": ""}, "неверном формате"),
                                  ({"status": 401}, "Нет доступа"),
                                  ({"status": 429}, "ограничил число запросов"),
                                  ({"status": 503}, "недоступен"),

@@ -5,15 +5,21 @@ import time
 from collections import deque
 from uuid import uuid4
 
+from .graph import keyword_tools
 from .semantic import Router
-from .provider import ProviderError, predict
+from .provider import ProviderError, chat, predict
 from .tools import REGISTRY, execute
 
 
+GREETINGS = {"привет", "скажи привет", "здравствуй", "здравствуйте",
+             "hi", "hello", "say hi", "say hello"}
+
+
 class Engine:
-    def __init__(self, provider=predict, timeout=60, router=None):
+    def __init__(self, provider=predict, timeout=60, router=None, chat_provider=chat):
         self.router = router or Router()
         self.provider = provider
+        self.chat_provider = chat_provider
         self.timeout = timeout
         self.pending = {}
         self.notes = {}
@@ -47,7 +53,15 @@ class Engine:
             return {"status": "completed", "answer": list(self.notes.get(user, []))}
         if text.startswith("/note "):
             return self.approval(user, text[6:])
+        if text.casefold().strip(" .!?") in GREETINGS:
+            return await self._chat(text)
         names, mode = await self.router.select(text)
+        if mode == "registry" and text != "/demo":
+            names = keyword_tools(text)
+            if not names:
+                return await self._chat(text)
+            # A missing/invalid index cannot widen the allowed tool set.
+            mode = "keywords"
         history = []
         for _ in range(4):
             if text == "/demo" and not history:
@@ -95,6 +109,12 @@ class Engine:
                 raise ValueError()
             return {"status": "completed", "answer": result, "source": name, "route": mode}
         return {"status": "limit_reached"}
+
+    async def _chat(self, text):
+        answer = await self.chat_provider(text)
+        if not isinstance(answer, str) or not answer.strip():
+            raise ProviderError("provider_invalid_response")
+        return {"status": "completed", "answer": answer.strip()[:2000], "source": "model"}
 
     def approval(self, user, text):
         note = REGISTRY["save_note"](text=text)
