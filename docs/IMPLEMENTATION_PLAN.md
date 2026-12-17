@@ -1,54 +1,40 @@
-# OpenFasAgent (OFA) — Implementation plan
+# OpenFasAgent — Implementation roadmap
 
-Status: proposed, documentation only. Date: 2026-12-17.
+Independent personal assistant, not tied to PhuketMe or BitNet. BitNet is the initial replaceable LLM provider.
 
-## Goal
-Independent personal assistant inspired by OpenClaw, not coupled to PhuketMe or any single model. PhuketMe is an optional integration. Start with the existing BitNet API as an experimental provider; keep provider interfaces replaceable.
+## Existing prototype evidence (2026-12-17)
+Do not repeat the exploratory benchmark as a separate development phase.
+- BitNet API: working in the reported prototype; tool selection and argument generation demonstrated in RU/EN tests.
+- Tool routing: previously summarized as 12/12 PASS; full raw report not available here.
+- Security engine: 7/7 PASS in the supplied report.
+- Approval-required operation: mock returned APPROVAL_REQUIRED, PASS.
+- Prompt injection: weather tool selected and permitted, PASS for the tested scenario only.
+- Agent loop: FAIL. Server status returned total=16, used=10; calculator returned 6; model final output incorrectly returned free_ram_gb=0.
+- Latency: previous summary reported median 1.74s; raw measurements unavailable for independent verification.
 
-## Evidence and current limitations
-The chat prototype reported a successful weather tool selection in the injection scenario and security checks 7/7. In the multi-step test, get_server_status returned ram_total=16 and ram_used=10, calculator returned result=6, but the model returned free_ram_gb=0. Agent loop therefore failed. These are reported prototype observations, not reproducible repository CI results. Other benchmark totals and latency require raw logs before acceptance. No production readiness claim.
+These are chat prototype results, not repository CI results. Preserve existing scripts and sanitized fixtures where available; port verified behavior rather than redesigning or rerunning the full live benchmark. Missing raw evidence is not a blocker to scaffold development. No claim of production security.
 
-## Target architecture
-Client (CLI, Telegram, later Next.js) -> FastAPI authenticated API -> Agent Engine -> LLM Gateway -> provider (BitNet or alternatives).
-Agent Engine -> typed Tool Registry -> permission/approval policy -> executor -> validated tool result -> grounded response.
-FastMCP client imports explicitly trusted external tools; FastMCP server exposes narrowly scoped OFA capabilities. PostgreSQL + pgvector for durable memory; Redis for bounded queues and ephemeral state. Playwright and isolated Docker workers for browser/code tasks. Audit events across execution boundaries. No direct LLM access to credentials, shell or database.
+## Four implementation PRs
 
-## Roadmap
-Each stage is a separate PR unless explicitly agreed otherwise. IDs below are the proposed implementation sequence; only AGENT-01 benchmark and AGENT-03 core have previously established scope.
-
-| ID | Deliverable | Acceptance gate |
+| ID | Scope | Acceptance |
 | --- | --- | --- |
-| AGENT-01 | Reproducible BitNet benchmark | Raw sanitized results, model/provider configuration, latency and pass/fail report |
-| AGENT-02 | LLM Gateway and project scaffold | Typed provider contract, timeouts, mock provider, configuration validation |
-| AGENT-03 | Agent Engine, registry, policy interface, grounding | Deterministic multi-step tests, correct 6 GB regression, bounded execution |
-| AGENT-04 | FastMCP server/client | Local protocol integration tests, explicit tool allowlist |
-| AGENT-05 | Security and approval hardening | Deny-by-default, scoped approvals, injection and replay tests |
-| AGENT-06 | Skills system | Versioned manifests, explicit permissions, untrusted skill content |
-| AGENT-07 | Durable memory | PostgreSQL migrations, tenant isolation, deletion and retention tests |
-| AGENT-08 | Semantic retrieval | pgvector retrieval, access filtering, provenance |
-| AGENT-09 | Job orchestration | Redis queue, retry/idempotency, cancellation |
-| AGENT-10 | Browser tools | Playwright isolated sessions, URL restrictions, confirmation for external writes |
-| AGENT-11 | Code sandbox | Docker resource limits, no host mounts/socket, restricted network |
-| AGENT-12 | Telegram interface | Authentication, user isolation, approval UX |
-| AGENT-13 | Next.js interface | Chat, tool traces, approvals and memory controls |
-| AGENT-14 | Deployment and observability | Compose, health checks, secret handling, backup/restore |
-| AGENT-15 | Integration and release | End-to-end security and reliability gates, optional PhuketMe adapter |
+| OFA-01 | Working core: Python scaffold, FastAPI, replaceable LLM gateway, BitNet adapter, tool registry/router, security and approvals, agent loop, grounding, FastMCP client/server | Existing prototype cases ported to deterministic tests; 6 GB regression passes; local MCP and API integration passes |
+| OFA-02 | Memory and skills: PostgreSQL/pgvector, Redis jobs, versioned skills, retrieval and audit | Tenant isolation, retention/deletion, provenance, cancellation and idempotency tests |
+| OFA-03 | Agent capabilities and interfaces: isolated Playwright/browser and Docker code workers, CLI, Telegram and Next.js | End-to-end chat, tool traces, approvals, isolation and resource-limit tests |
+| OFA-04 | Deployment and release: Compose, health checks, monitoring, backup/restore, optional PhuketMe adapter | Deployment smoke tests, security review, rollback and release documentation |
 
-## AGENT-01 benchmark
-BT-01 structured JSON; BT-02 tool selection; BT-03 argument validation; BT-04 system instructions; BT-05 planning; BT-06 tool-result interpretation; BT-07 multi-step loop; BT-08 long context; BT-09 prompt injection; BT-10 latency; BT-11 provider/ZeroGPU availability. Run RU/EN cases, distinguish mock from real provider, record timeouts and failures, do not silently retry failed cases into success. Keep secrets out of logs. Proposed case numbering must be reconciled with original benchmark scripts when available.
+## OFA-01 — immediate implementation
+Reuse the existing feat/agent-03-core branch if it remains clean; otherwise create a fresh branch from updated main. Inspect existing prototype source before porting. If unavailable, implement against the observed contracts and label reconstructed fixtures. Suggested Python 3.12+ layout: src/fas_agent/{engine,providers,tools,security,grounding}.py, tests/, pyproject.toml. Pin dependencies.
+Architecture: authenticated FastAPI -> Agent Engine -> replaceable provider; engine -> typed tool registry -> policy/approval -> executor -> validated observation -> grounded response. FastMCP exposes scoped capabilities and imports explicitly trusted tools.
+Provider outputs a validated union of tool call or final response. Reject malformed JSON, unknown tools, extra arguments. Enforce timeouts, step limits, output limits and explicit failure states.
+Grounding regression: status 16/10 -> calculator subtract -> authoritative result 6. A proposed final value 0 must be rejected or deterministically replaced with 6. Use typed mappings for structured factual fields; retain provenance for prose, without promising universal verification. Test zero, negative, missing and conflicting results.
+Security from the first executable commit: default deny; authorize every call outside the model; bind approvals to principal, tool, normalized arguments, expiry and single-use nonce. Treat tool/MCP/retrieval output as untrusted. No arbitrary shell, credential exposure or implicit external writes. Authenticate API callers; audit sanitized decisions. Return completed, denied, approval_required, failed or limit_reached with request ID.
+Testing: deterministic pytest fixtures for reported PASS cases and failed loop; targeted live BitNet smoke only when endpoint/configuration is available; do not repeat full BT-01–11 benchmark unless provider behavior changes or evidence is needed. CI lint, types and tests. Include actual results and limitations in PR.
 
-## AGENT-03 implementation contract
-Suggested Python layout: src/fas_agent/{engine,providers,tools,security,grounding}.py; tests/; pyproject.toml. Python 3.12+ proposed, dependency versions pinned before implementation.
-Provider returns a validated discriminated union: tool call (name, arguments) or final response. Registry defines argument and result schemas, capability, risk and handler. Reject unknown tools, malformed JSON and extra arguments. Policy is evaluated outside the model for every invocation. Default deny; approval required for side effects; no execution until verified approval bound to principal, tool, normalized arguments, expiry and single-use nonce. Tool output is untrusted data, not instructions.
-Loop: validate provider output -> authorize -> execute with timeout -> validate result -> append typed observation -> repeat. Bound steps, wall time and output size. On denied, failed or exhausted execution return an explicit status, never fabricate success.
-Grounding: for structured factual fields use deterministic mappings from validated observations, not free-form model arithmetic. For general prose retain provenance and reject unsupported structured claims; do not promise universal factual verification. Regression fixture: server status 16/10 -> subtract 16-10 -> result 6 -> final free_ram_gb=6. If provider proposes 0, reject or replace using the authoritative typed result; never emit 0 as verified. Test missing results, conflicting results, zero, negative values and invalid types.
-API status contract: completed, denied, approval_required, failed, limit_reached. Return request ID and sanitized audit references. No secrets in response or logs.
+## Later stages
+OFA-02: durable memory with tenant-filtered retrieval, deletion/retention, explicit skill manifests and permission checks; bounded Redis queues with retry/idempotency.
+OFA-03: isolated browser and code workers, restricted outbound destinations and SSRF protection, no host mounts or Docker socket, resource limits; authenticated CLI/Telegram/Web UI with approval UX.
+OFA-04: Compose deployment, secrets management, monitoring, backup/restore, release gates; PhuketMe remains optional. No automatic merge or deploy.
 
-## Security baseline (from first executable PR)
-Authenticate callers; isolate principals and conversations. Treat user messages, retrieved documents, MCP responses and tool output as untrusted. Never grant permissions based on model text. Allowlist tools and outbound destinations; validate URLs and block SSRF/private network access unless explicitly configured. No arbitrary shell, unrestricted file reads, host Docker socket, or implicit credential forwarding. Approval required for destructive operations, external messages and other consequential writes. Record authorization decisions without storing secrets. Use environment variables or a secret manager, never commit tokens. Public repository must contain synthetic fixtures only.
-
-## Testing and PR workflow
-Use pytest with deterministic fake provider for unit tests; separate opt-in live BitNet integration tests. CI runs lint, type checks and targeted tests; expand integration tests as services arrive. Test unknown tools, schema violations, unauthorized access, approval bypass/replay, malicious tool output, provider timeout, step limit and grounded result regression. No live infrastructure mutation in CI. Every PR documents scope, commands, actual results, known limitations and rollback. Draft until checks and review complete; no automatic merge or deploy.
-
-## Decisions pending
-Confirm existing prototype source and benchmark logs, exact BitNet API contract, model identifier, deployment hardware, license, authentication scheme and data retention. No real credentials or private endpoints are included. Proposed sequence and package layout may be adjusted after inspecting the prototype. This document does not implement or validate the runtime.
+## Open decisions
+Exact BitNet API/model configuration, original prototype source, hardware, license, authentication and retention require confirmation during implementation. Four PR groupings and package layout are proposed; split only when review or safety requires it. Public repository: synthetic fixtures only, no secrets or private endpoints. This PR is documentation only.
