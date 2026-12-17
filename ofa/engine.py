@@ -6,7 +6,7 @@ from collections import deque
 from uuid import uuid4
 
 from .semantic import Router
-from .provider import predict
+from .provider import ProviderError, predict
 from .tools import REGISTRY, execute
 
 
@@ -25,6 +25,8 @@ class Engine:
             async with asyncio.timeout(self.timeout):
                 async with self.slots:
                     result = await self._run(user, text.strip())
+        except ProviderError as exc:
+            result = {"status": exc.status}
         except TimeoutError:
             result = {"status": "limit_reached"}
         except Exception:
