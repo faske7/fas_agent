@@ -14,10 +14,13 @@ encoder = AutoModel.from_pretrained(MODEL, revision=REVISION, use_safetensors=Tr
 
 @spaces.GPU(duration=15)
 @torch.inference_mode()
-def score(text: str, descriptions: list[str]) -> list[float]:
-    batch = tokenizer([text, *descriptions], padding=True, truncation=True,
+def score(text: str, descriptions: list[tuple[str, ...]]) -> list[float]:
+    phrases = [phrase for group in descriptions for phrase in group]
+    batch = tokenizer([text, *phrases], padding=True, truncation=True,
                       max_length=128, return_tensors="pt").to(DEVICE)
     tokens = encoder(**batch).last_hidden_state
     mask = batch.attention_mask.unsqueeze(-1)
     vectors = normalize((tokens * mask).sum(1) / mask.sum(1).clamp_min(1), dim=1)
-    return (vectors[1:] @ vectors[0]).cpu().tolist()
+    scores = vectors[1:] @ vectors[0]
+    groups = scores.split([len(group) for group in descriptions])
+    return torch.stack([group.max() for group in groups]).cpu().tolist()

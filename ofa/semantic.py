@@ -3,13 +3,16 @@ import asyncio
 import math
 from concurrent.futures import ThreadPoolExecutor
 
-from .graph import SKILLS, expand, lookup
+from .graph import expand, lookup
 
 DESCRIPTIONS = {
-    "memory": "How much free RAM is on the server? Сколько свободной оперативной памяти на сервере?",
-    "math": "Calculate a sum, difference, product or ratio. Вычислить сумму, разность, произведение или частное.",
-    "weather": "Local weather, rain and outdoor temperature. Погода, дождь и температура воздуха в городе.",
-    "notes": "Write a note or save a reminder. Записать заметку или сохранить напоминание.",
+    "memory": ("How much RAM is available?", "Свободная оперативная память на сервере",
+               "Check server status"),
+    "math": ("Compute the result of an arithmetic expression", "Сложение и вычитание чисел",
+             "Multiply or divide numbers"),
+    "weather": ("Current outdoor temperature", "Узнать погоду в городе",
+                "Check whether it is raining right now"),
+    "notes": ("Save a personal note", "Запиши важную мысль", "Create a reminder"),
 }
 
 
@@ -23,7 +26,7 @@ class Router:
     async def select(self, text):
         names, mode, graph = lookup(text)
         if (not self.score or graph is None or text.startswith("/")
-                or (mode == "graph" and (len(names) == 1 or names == ["calculator", "get_server_status"]))
+                or (mode == "graph" and any(expand(graph, [key]) == names for key in graph["skills"]))
                 or (self.pending and not self.pending.done())):
             return names, mode
         skills = list(graph["skills"])

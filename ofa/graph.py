@@ -3,6 +3,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -64,8 +65,10 @@ def lookup(text):
             raise ValueError()
         if data["skills"] != {k: names for k, (_, names) in SKILLS.items()}:
             raise ValueError()
+        lowered = text.casefold()
         keys = [key for key, (words, _) in SKILLS.items()
-                if any(word in text.casefold() for word in words)]
+                if any((re.search(r"\bram\b", lowered) if word == "ram" else word in lowered)
+                       for word in words)]
         if keys:
             return expand(data, keys), "graph", data
         return sorted(REGISTRY)[:8], "registry", data
