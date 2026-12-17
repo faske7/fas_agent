@@ -14,12 +14,20 @@ Do not repeat the exploratory benchmark as a separate development phase.
 
 These are chat prototype results, not repository CI results. Preserve existing scripts and sanitized fixtures where available; port verified behavior rather than redesigning or rerunning the full live benchmark. Missing raw evidence is not a blocker to scaffold development. No claim of production security.
 
+## Graphify-first architecture and two-Space MVP
+
+Space 1: existing BitNet inference API. Space 2: lightweight OFA Python engine, no local LLM or GPU requirement. Prefer a free CPU Space with a supported SDK; verify account eligibility, SDK availability, API exposure, sleep behavior and quotas before deployment. Gradio API is a fallback if Docker/FastAPI hosting is unavailable; retain the same internal engine contract. Do not assume free Docker hosting or always-on service. Use Space secrets for credentials, authenticated calls, bounded retries and health checks. SQLite is acceptable for disposable MVP state only; ephemeral Space disk is not durable. Keep graph artifacts reproducible from public code and manifests; never index secrets or private user data. If free hosting is unavailable, document the blocker and run locally or on existing VPS without purchasing resources.
+
+Graphify is the knowledge layer, not an authorization engine. Build a skills/tools/dependencies graph from AST extraction and declarative manifests. Use a version-pinned Graphify adapter and NetworkX (or compatible graph representation) to shortlist relevant tools and dependencies before LLM selection. Verify actual Graphify export schema and CLI capabilities; do not assume native runtime routing. Maintain typed registry as source of truth. Explicit manifest edges define capabilities, inputs/outputs, dependencies and risk; graph edges never grant permissions. Validate every candidate and execution independently. Fall back to bounded registry search if graph missing/stale; fail closed for unauthorized tools. Treat graph text as untrusted data. No semantic LLM indexing by default; optional deep analysis later.
+
+Generate graph on tool/skill changes via CI or explicit command, validate schema and registry consistency, publish versioned sanitized artifact, load atomically at runtime. Test graph freshness, unknown nodes, malicious metadata, missing graph, deterministic shortlist and dependency cycles. Compare graph routing with baseline on existing RU/EN fixtures; record accuracy, candidate count, tokens and latency without claiming improvements before measurement.
+
 ## Four implementation PRs
 
 | ID | Scope | Acceptance |
 | --- | --- | --- |
-| OFA-01 | Working core: Python scaffold, FastAPI, replaceable LLM gateway, BitNet adapter, tool registry/router, security and approvals, agent loop, grounding, FastMCP client/server | Existing prototype cases ported to deterministic tests; 6 GB regression passes; local MCP and API integration passes |
-| OFA-02 | Memory and skills: PostgreSQL/pgvector, Redis jobs, versioned skills, retrieval and audit | Tenant isolation, retention/deletion, provenance, cancellation and idempotency tests |
+| OFA-01 | Working core: Python scaffold, FastAPI, replaceable LLM gateway, BitNet adapter, tool registry/router, security and approvals, agent loop, grounding, FastMCP client/server, Graphify adapter/router, two-Space MVP | Existing prototype cases ported to deterministic tests; 6 GB regression passes; local MCP and API integration passes; graph routing and fallback tested; Space deployment smoke or documented hosting blocker |
+| OFA-02 | Memory and skills: PostgreSQL/pgvector, Redis jobs, versioned skills, automated graph indexing, retrieval and audit | Tenant isolation, retention/deletion, provenance, cancellation and idempotency tests |
 | OFA-03 | Agent capabilities and interfaces: isolated Playwright/browser and Docker code workers, CLI, Telegram and Next.js | End-to-end chat, tool traces, approvals, isolation and resource-limit tests |
 | OFA-04 | Deployment and release: Compose, health checks, monitoring, backup/restore, optional PhuketMe adapter | Deployment smoke tests, security review, rollback and release documentation |
 
@@ -37,4 +45,4 @@ OFA-03: isolated browser and code workers, restricted outbound destinations and 
 OFA-04: Compose deployment, secrets management, monitoring, backup/restore, release gates; PhuketMe remains optional. No automatic merge or deploy.
 
 ## Open decisions
-Exact BitNet API/model configuration, original prototype source, hardware, license, authentication and retention require confirmation during implementation. Four PR groupings and package layout are proposed; split only when review or safety requires it. Public repository: synthetic fixtures only, no secrets or private endpoints. This PR is documentation only.
+Free Space eligibility and supported SDK, Graphify version/export contract, exact BitNet API/model configuration, original prototype source, hardware, license, authentication and retention require confirmation during implementation. Four PR groupings and package layout are proposed; split only when review or safety requires it. Public repository: synthetic fixtures only, no secrets or private endpoints. This PR is documentation only.
