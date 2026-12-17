@@ -15,7 +15,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: python -m ofa.graph && python -m unittest discover
+      - run: python -m pip install graphifyy==0.9.129
+      - run: bash scripts/index.sh
+      - run: python -m unittest discover
       - run: python -m pip install -r requirements.txt 'gradio[oauth,mcp]==6.33.1' 'spaces==0.52.1'
       - name: Smoke test the Space entry point
         run: python tests/space_smoke.py

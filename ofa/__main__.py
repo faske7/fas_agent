@@ -13,8 +13,15 @@ if os.getenv("SPACE_ID") or os.getenv("OFA_GRADIO"):
 
     with gr.Blocks() as ui:
         gr.Markdown("# OpenFasAgent\nOwner API · Telegram\n\n[Service status](/health)")
-    # Uvicorn owns the HTTP port. Disable the Gradio Node SSR listener.
-    app = gr.mount_gradio_app(app, ui, path="/", ssr_mode=False)
+    from contextlib import asynccontextmanager
 
-uvicorn.run(app, host="0.0.0.0" if os.getenv("SPACE_ID") else "127.0.0.1",
-            port=int(os.getenv("PORT", "7860")), access_log=False)
+    @asynccontextmanager
+    async def lifecycle(_):
+        async with app.router.lifespan_context(app):
+            yield
+
+    ui.launch(server_name="0.0.0.0" if os.getenv("SPACE_ID") else "127.0.0.1",
+              server_port=int(os.getenv("PORT", "7860")), ssr_mode=False,
+              app_kwargs={"routes": app.router.routes, "lifespan": lifecycle})
+else:
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("PORT", "7860")), access_log=False)
