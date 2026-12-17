@@ -10,7 +10,7 @@ import httpx
 
 def main():
     key = secrets.token_urlsafe(40)
-    env = dict(os.environ, OFA_API_KEY=key, SPACE_ID="test/ofa", PORT="17860",
+    env = dict(os.environ, OFA_GPU="0", OFA_API_KEY=key, SPACE_ID="test/ofa", PORT="17860",
                GRADIO_SERVER_PORT="17860", GRADIO_SSR_MODE="true",
                GRADIO_ANALYTICS_ENABLED="False")
     for name in ("TG_BOT_TOKEN", "BITNET_URL", "BITNET_TOKEN"):

@@ -5,13 +5,14 @@ import time
 from collections import deque
 from uuid import uuid4
 
-from .graph import route
+from .semantic import Router
 from .provider import predict
 from .tools import REGISTRY, execute
 
 
 class Engine:
-    def __init__(self, provider=predict, timeout=60):
+    def __init__(self, provider=predict, timeout=60, router=None):
+        self.router = router or Router()
         self.provider = provider
         self.timeout = timeout
         self.pending = {}
@@ -44,7 +45,7 @@ class Engine:
             return {"status": "completed", "answer": list(self.notes.get(user, []))}
         if text.startswith("/note "):
             return self.approval(user, text[6:])
-        names, mode = route(text)
+        names, mode = await self.router.select(text)
         history = []
         for _ in range(4):
             if text == "/demo" and not history:
